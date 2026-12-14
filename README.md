@@ -1,37 +1,11 @@
-# Gov To Do
+# Daylist
 
-A personal-first task tracker, stored in the browser. The app opens on **Today** — your own list — instead of a spreadsheet of everything.
+Open `/index.html` on HTTPS or localhost. No build required. Not deployed; no public URL. Source reference: https://github.com/nickburser122/To-Do (snapshot in `original/`, HTML stored as text). Daylist is a new implementation, not a migration of Gov To Do. The source repository does not contain the old browser's saved tasks.
 
-## What's new
-- **Today** (default screen, key `1`)
-  - Pick yourself once. Quick add assigns tasks to you, and the rail badge counts what's due for you.
-  - Progress ring for today, a day streak, and a 4-month heatmap of completions.
-  - **Focus**: star up to 3 things. Focus resets each day.
-  - Overdue triage: "Move all to today" or "Spread over the week". Every action can be undone.
-  - Next-7-days load bars (click one to jump to the calendar) and Up next.
-  - Quick add syntax: `!` high, `!!` critical, `#cat` category, and a trailing `tomorrow` / weekday / `غداً`.
-- **Matrix** (key `2`)
-  - Per-person Eisenhower quadrants: Do now, Schedule, Knock out, Later.
-  - Important = high or critical. Urgent = due within 2 days.
-  - Drag between quadrants to change priority and date. Each quadrant has its own add box.
-  - **Team grid** shows a heat table of each person's quadrant counts, overdue items and 7-day completions.
-- **Calendar** (key `3`)
-  - Month or week view, filtered by person. Drag chips to reschedule.
-  - Click a day to see its agenda and add tasks straight to that day.
-  - Unscheduled tray: drag in or out to remove or set a date.
-  - Weekend is Fri/Sat. On phones, days show dots.
-- Checking something off plays a small burst and shows a toast with how many items are left.
+Today shows tasks by due day, a week picker and daily completion. Search, Upcoming, Starred, All tasks, Completed, conditional Overdue and editable lists are in the sidebar. Click a title to edit ownership, notes, dates, time and subtasks. An owner is a label, not an account. Settings renames the default owner and can remove unedited examples. N adds; / or Ctrl/Cmd K searches; Ctrl/Cmd Z undoes up to 30 recent operations in the current tab.
 
-The original features are unchanged: All/category lists, branches, Insights, Team, import/export, Sheets sync, palette (Ctrl/⌘K), and undo.
+`app.js` renders 80 records initially per view. `worker.js` handles IndexedDB (`daylist` v1, `items` store: config with lists/name/version and tasks by id), filtering, sorting, undo and file processing. Records are local to each browser origin. Concurrent changes require reloading stale tabs. Keep JSON backups before clearing browser data or moving sites. No live sync, accounts, notifications or external APIs.
 
-## Entry
-`index.html`. Optional hashes: `#today`, `#matrix`, `#calendar`, `#all`, `#team`, `#overview`.
+Import & export accepts Daylist JSON task/list backups (adds missing IDs, merges lists by name, does not restore preferences) or flat CSV up to 20 MB. Unzip Notion exports first. CSV adds rows including duplicates. Use Title/Name/Task, Owner, Status, List, Notes, Start date and Due date (YYYY-MM-DD), Time (HH:mm), Starred, Subtasks (semicolon-separated titles or JSON array). Notion views, formulas, relations, pages and attachments are not recreated. Export CSV for spreadsheets. Libraries: Lucide, Papa Parse, DM Sans (local copies).
 
-## Data
-- `localStorage.governance_tracker_v3` stores groups, staff and items (unchanged).
-- `localStorage.govtodo_focus_v1` stores who "me" is, the daily focus stars, and calendar/matrix preferences.
-
-## Ideas next
-- Recurring tasks
-- Time-of-day blocks in week view
-- Browser notifications for items due today
+Next: verify browser workflows, storage quotas, accessibility and Web Vitals with representative data before publishing. A Gov To Do data converter would require checking the actual backup format and mapping assignments.
