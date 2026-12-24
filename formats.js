@@ -17,7 +17,7 @@ function exportFile(ext,scope){
   for(const t of items){if(!groups.has(t.list))groups.set(t.list,[]);groups.get(t.list).push(line(t),...t.sub.map(s=>'    '+line(s)))}
   return download(ext,['# Daylist',...[...groups].map(([id,lines])=>`## ${names.get(id)||'No list'}\n\n${lines.join('\n')}`)].join('\n\n')+'\n','text/markdown;charset=utf-8')
  }
- const fields=['Title','Status','Owner','List','Start date','Due date','Time','Notes','Starred','Subtasks'],data=items.map(t=>[t.title,t.done?'Completed':'Open',t.owner,names.get(t.list)||'',t.start,t.due,t.time,t.notes,t.star?'Yes':'No',JSON.stringify(t.sub)])
+ const fields=['Title','Status','Owner','List','Start date','Due date','Time','Repeat','Notes','Starred','Subtasks'],data=items.map(t=>[t.title,t.done?'Completed':'Open',t.owner,names.get(t.list)||'',t.start,t.due,t.time,t.repeat?repeatName(t.repeat):'',t.notes,t.star?'Yes':'No',JSON.stringify(t.sub)])
  if(ext==='xlsx')return spreadsheet([fields,...data])
  csvLib();download('csv','\ufeff'+Papa.unparse({fields,data},{escapeFormulae:true}),'text/csv;charset=utf-8')
 }

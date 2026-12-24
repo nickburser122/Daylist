@@ -1,0 +1,14 @@
+{
+ "id": "./",
+ "name": "Daylist",
+ "short_name": "Daylist",
+ "description": "A to-do list where every finished task plants a tree.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#f7fbf8",
+ "theme_color": "#0e4a3a",
+ "icons": [{"src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}],
+ "shortcuts": [{"name": "New task", "url": "./?new"}],
+ "share_target": {"action": "./", "method": "GET", "params": {"title": "title", "text": "text", "url": "url"}}
+}

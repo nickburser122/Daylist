@@ -5,46 +5,119 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Daylist</title>
 <meta name="description" content="A to-do list where every finished task plants a tree.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<script src="theme.js"></script>
-<link rel="preload" as="font" href="sans.woff2" type="font/woff2" crossorigin>
-<link rel="preload" as="font" href="display.woff2" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#0e4a3a">
+<script>
+const systemTheme=matchMedia('(prefers-color-scheme: dark)')
+let preference='system',workerFailed=false
+try{preference=localStorage.getItem('daylist.theme')||'system'}catch{}
+function applyTheme(){document.documentElement.classList.toggle('dark',preference==='dark'||preference==='system'&&systemTheme.matches)}
+systemTheme.addEventListener('change',applyTheme)
+applyTheme()
+const worker=new Worker('worker.js')
+worker.onerror=()=>{workerFailed=true}
+</script>
 <link rel="stylesheet" href="style.css">
-<script defer src="icons.js"></script>
-<script defer src="scene.js"></script>
+<link rel="preload" as="font" href="display.woff2" type="font/woff2" crossorigin>
+<link rel="preload" as="font" href="sans.woff2" type="font/woff2" crossorigin>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
 <script defer src="capture.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+<symbol id="i-arrow-left-right" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4M4 7h16m-4 14 4-4-4-4m4 4H4"/></symbol>
+<symbol id="i-settings-2" viewBox="0 0 24 24"><path d="M14 17H5M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3m9 14H3M14 3v4m2 10v4m5-9h-9m9 7h-5m5-14h-7m-6 5v4m0-2H3"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.930 4.930l1.410 1.410m11.320 11.320 1.410 1.410M2 12h2m16 0h2M6.340 17.660l-1.410 1.410M19.070 4.930l-1.410 1.410"/></symbol>
+<symbol id="i-calendar-clock" viewBox="0 0 24 24"><path d="M16 2v3m1 10.500v1.700l1 .625m3-8.889V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935M3 9h9.873M8 2v3"/><circle cx="17" cy="17" r="5"/></symbol>
+<symbol id="i-calendar-days" viewBox="0 0 24 24"><path d="M8 2v3m8-3v3"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.310 4.679a2.120 2.120 0 0 0 1.595 1.160l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.120 2.120 0 0 0-.611 1.878l.882 5.140a.53.53 0 0 1-.771.56l-4.618-2.428a2.120 2.120 0 0 0-1.973 0L6.396 21.010a.53.53 0 0 1-.77-.56l.881-5.139a2.120 2.120 0 0 0-.611-1.879L2.160 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.120 2.120 0 0 0 1.597-1.160z"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.830 2.180a2 2 0 0 0-1.660 0L2.600 6.080a1 1 0 0 0 0 1.830l8.580 3.910a2 2 0 0 0 1.660 0l8.580-3.900a1 1 0 0 0 0-1.830z"/><path d="M2 12a1 1 0 0 0 .58.91l8.600 3.910a2 2 0 0 0 1.650 0l8.580-3.900A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.600 3.910a2 2 0 0 0 1.650 0l8.580-3.900A1 1 0 0 0 22 17"/></symbol>
+<symbol id="i-circle-check-big" viewBox="0 0 24 24"><path d="M21.801 10A10 10 0 1 1 17 3.335"/><path d="m9 11 3 3L22 4"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.340-4.340"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-list-tree" viewBox="0 0 24 24"><path d="M8 5h13m-8 7h8m-8 7h8M3 10a2 2 0 0 0 2 2h3"/><path d="M3 5v12a2 2 0 0 0 2 2h3"/></symbol>
+<symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M12 3v6m4 8a4 4 0 0 0-8 0m11.070-7.070-1.410 1.410M2 17h2m16 0h2m0 4H2M4.930 9.930l1.410 1.410M9 6l3-3 3 3"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-list-filter" viewBox="0 0 24 24"><path d="M2 5h20M6 12h12m-9 7h6"/></symbol>
+<symbol id="i-arrow-up-down" viewBox="0 0 24 24"><path d="m21 16-4 4-4-4m4 4V4M3 8l4-4 4 4M7 4v16"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12m5-7-5-5-5 5m14 7v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+<symbol id="i-sheet" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18M9 9v12m6-12v12"/></symbol>
+<symbol id="i-table" viewBox="0 0 24 24"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18"/></symbol>
+<symbol id="i-list-checks" viewBox="0 0 24 24"><path d="M13 5h8m-8 7h8m-8 7h8M3 17l2 2 4-4M3 7l2 2 4-4"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+<symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+<symbol id="i-timer" viewBox="0 0 24 24"><path d="M10 2h4m-2 12 3-3"/><circle cx="12" cy="14" r="8"/></symbol>
+<symbol id="i-tree" viewBox="0 0 24 24"><path d="M12 22v-5M12 2 6.500 9.500H9L4.500 17h15L15 9.500h2.500z"/></symbol>
+</svg>
 <div id="veil" data-a="panel"></div>
 <aside>
-<header><img src="favicon.svg" width="34" height="34" alt="">Daylist<button data-a="panel" aria-label="Hide sidebar"><i data-lucide="panel-left"></i></button></header>
+<header><img src="favicon.svg" width="34" height="34" alt="">Daylist<button data-a="panel" aria-label="Hide sidebar"><svg class="lucide" aria-hidden="true"><use href="#i-panel-left"/></svg></button></header>
 <nav id="nav" aria-label="Views and lists"></nav>
 <footer>
-<button data-a="transfer"><i data-lucide="arrow-left-right"></i>Import & export</button>
-<button data-a="settings"><i data-lucide="settings-2"></i>Settings</button>
+<button data-a="transfer"><svg class="lucide" aria-hidden="true"><use href="#i-arrow-left-right"/></svg>Import & export</button>
+<button data-a="settings"><svg class="lucide" aria-hidden="true"><use href="#i-settings-2"/></svg>Settings</button>
 </footer>
 </aside>
 <main>
 <section id="hero">
 <div id="scene" aria-hidden="true"></div>
-<button id="open" data-a="panel" aria-label="Open sidebar"><i data-lucide="panel-left"></i></button>
-<div class="inner" id="head"></div>
+<button id="open" data-a="panel" aria-label="Open sidebar"><svg class="lucide" aria-hidden="true"><use href="#i-panel-left"/></svg></button>
+<div class="inner" id="head"><h1><span class="truncate">Today</span></h1><p>&nbsp;</p></div>
 <div id="band"><div class="inner" id="week"></div></div>
 </section>
+<script>
+document.querySelector('#head p').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})
+const ridge={
+ back:x=>30+62*Math.exp(-(((x-.72)/.3)**2)),
+ mid:x=>34+26*Math.sin(x*5.2+3.6),
+ front:x=>14+9*Math.sin(x*7+1)
+}
+const grove=[.6,.9,.52,.95,.66,.85,.45,.97,.56,.79,.38,.72]
+const trunk='<path class="trunk" d="M12.5 26h3v18h-3z"/>'
+const crowns=[
+ '<path d="M14 2c7 9 9 17 9 23a9 9 0 0 1-18 0c0-6 2-14 9-23z"/>',
+ '<circle cx="14" cy="18" r="12"/>',
+ '<path d="M14 2 25 32H3z"/>'
+]
+const sunMarkup=`<svg class="sun" viewBox="-70 -70 140 140"><g class="rays">${Array.from({length:12},(_,i)=>`<path d="M-6-51 0-66 6-51z" transform="rotate(${i*30})"/>`).join('')}</g><circle r="44"/></svg>`
+function hill(name){
+ const points=Array.from({length:61},(_,i)=>`${(i/60*100).toFixed(2)} ${(120-ridge[name](i/60)).toFixed(2)}`)
+ return `<svg class="hill ${name}" viewBox="0 0 100 120" preserveAspectRatio="none"><path d="M0 121 L${points.join(' L')} L100 121z"/></svg>`
+}
+function setScene({progress,planted,color}){
+ const scene=document.querySelector('#scene')
+ scene.style.setProperty('--p',progress)
+ scene.classList.toggle('full',progress===1)
+ scene.classList.toggle('tinted',!!color)
+ if(color)scene.style.setProperty('--c',color)
+ scene.querySelectorAll('.tree').forEach((tree,i)=>tree.classList.toggle('on',i<planted))
+}
+document.querySelector('#scene').innerHTML=`<i class="cloud one"></i><i class="cloud two"></i><i class="stars"></i>${sunMarkup}${hill('back')}${hill('mid')}${grove.map((x,i)=>`<svg class="tree t${i%4}" viewBox="0 0 28 44" style="left:${x*100}%;bottom:${(ridge.mid(x)-5).toFixed(1)}px;--s:${[1,.82,1.12,.9][i%4]}">${trunk}${crowns[i%3]}</svg>`).join('')}${hill('front')}`
+</script>
 <div class="inner">
-<form id="capture" hidden>
+<form id="capture">
 <div class="field">
 <input id="quick" aria-label="Add a task" aria-describedby="chips" placeholder="Add a task" autocomplete="off" enterkeyhint="done">
-<button type="button" data-a="details" aria-label="Add with details"><i data-lucide="sliders-horizontal"></i></button>
-<button class="plant" aria-label="Add task"><i data-lucide="plus"></i></button>
+<button type="button" data-a="details" aria-label="Add with details"><svg class="lucide" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg></button>
+<button class="plant" aria-label="Add task"><svg class="lucide" aria-hidden="true"><use href="#i-plus"/></svg></button>
 </div>
-<div id="chips"></div>
+<div id="chips" class="hint"></div>
 </form>
 <div id="body"></div>
 </div>
 </main>
-<dialog></dialog>
+<dialog id="modal"></dialog>
+<dialog id="focus" aria-label="Focus session"></dialog>
+<button id="pill" data-a="focusopen" hidden></button>
 <div id="toast" role="status"></div>
 </body>
 </html>
