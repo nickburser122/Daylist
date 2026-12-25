@@ -22,6 +22,7 @@ worker.onerror=()=>{workerFailed=true}
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <script defer src="capture.js"></script>
+<script defer src="controls.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -56,6 +57,11 @@ worker.onerror=()=>{workerFailed=true}
 <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
 <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
 <symbol id="i-timer" viewBox="0 0 24 24"><path d="M10 2h4m-2 12 3-3"/><circle cx="12" cy="14" r="8"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.200 6.800a2.800 2.800 0 0 0-4-4L3.800 16.200a2 2 0 0 0-.5.8L2 21.400a.5.5 0 0 0 .6.6l4.400-1.300a2 2 0 0 0 .8-.5zM15 5l4 4"/></symbol>
+<symbol id="i-square-check" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
 <symbol id="i-tree" viewBox="0 0 24 24"><path d="M12 22v-5M12 2 6.500 9.500H9L4.500 17h15L15 9.500h2.500z"/></symbol>
 </svg>
 <div id="veil" data-a="panel"></div>
@@ -63,7 +69,8 @@ worker.onerror=()=>{workerFailed=true}
 <header><img src="favicon.svg" width="34" height="34" alt="">Daylist<button data-a="panel" aria-label="Hide sidebar"><svg class="lucide" aria-hidden="true"><use href="#i-panel-left"/></svg></button></header>
 <nav id="nav" aria-label="Views and lists"></nav>
 <footer>
-<button data-a="transfer"><svg class="lucide" aria-hidden="true"><use href="#i-arrow-left-right"/></svg>Import & export</button>
+<button data-a="export"><svg class="lucide" aria-hidden="true"><use href="#i-download"/></svg>Export</button>
+<button data-a="transfer"><svg class="lucide" aria-hidden="true"><use href="#i-upload"/></svg>Import</button>
 <button data-a="settings"><svg class="lucide" aria-hidden="true"><use href="#i-settings-2"/></svg>Settings</button>
 </footer>
 </aside>
@@ -75,7 +82,7 @@ worker.onerror=()=>{workerFailed=true}
 <div id="band"><div class="inner" id="week"></div></div>
 </section>
 <script>
-document.querySelector('#head p').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})
+document.querySelector('#head p').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})
 const ridge={
  back:x=>30+62*Math.exp(-(((x-.72)/.3)**2)),
  mid:x=>34+26*Math.sin(x*5.2+3.6),
@@ -117,6 +124,7 @@ document.querySelector('#scene').innerHTML=`<i class="cloud one"></i><i class="c
 </main>
 <dialog id="modal"></dialog>
 <dialog id="focus" aria-label="Focus session"></dialog>
+<div id="tray" role="toolbar" aria-label="Selected tasks" hidden></div>
 <button id="pill" data-a="focusopen" hidden></button>
 <div id="toast" role="status"></div>
 </body>

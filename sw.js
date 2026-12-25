@@ -1,6 +1,6 @@
-const VERSION='1'
+const VERSION='2'
 const CACHE=`daylist-${VERSION}`
-const shell=['./','style.css','app.js','capture.js','worker.js','formats.js','csv.js','display.woff2','sans.woff2','favicon.svg','manifest.webmanifest']
+const shell=['./','style.css','app.js','controls.js','capture.js','worker.js','formats.js','csv.js','display.woff2','sans.woff2','favicon.svg','manifest.webmanifest']
 const heavy=['xlsx.full.min.js']
 const at=path=>new URL(path,registration.scope).href
 const home=at('./'),known=new Set([...shell,...heavy].map(at))

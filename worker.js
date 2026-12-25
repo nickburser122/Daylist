@@ -88,8 +88,7 @@ function growth(today){
  for(let d=days[today]?today:shift(today,-1);days[d];d=shift(d,-1))streak++
  return {days,total,minutes,streak,best}
 }
-function query({q,today,seq}){
- const counts={overdue:0,today:0,all:0,star:0,upcoming:0,done:0},days={},rows=[],owners=new Set([config.name])
+function matcher(q,today){
  const words=q.term.trim().toLowerCase().split(/\s+/).filter(Boolean)
  const match={
   overdue:t=>t.due&&t.due<today&&!t.done,
@@ -101,6 +100,10 @@ function query({q,today,seq}){
   forest:()=>false,
   search:t=>words.every(w=>haystack(t).includes(w))
  }[q.view]||(t=>t.list===q.view)
+ return t=>!(q.owner&&(q.owner==='__none'?t.owner:t.owner!==q.owner))&&match(t)
+}
+function query({q,today,seq}){
+ const counts={overdue:0,today:0,all:0,star:0,upcoming:0,done:0},days={},rows=[],owners=new Set([config.name]),match=matcher(q,today)
  let completed=0,samples=false
  for(const t of tasks.values()){
   if(t.sample)samples=true
@@ -115,7 +118,6 @@ function query({q,today,seq}){
     counts[t.due<today?'overdue':t.due===today?'today':'upcoming']++
    }
   }
-  if(q.owner&&(q.owner==='__none'?t.owner:t.owner!==q.owner))continue
   if(match(t)){rows.push(t);if(t.done)completed++}
  }
  const due=t=>(t.due||'9999-12-31')+(t.time||'24:00'),order=(a,b)=>a<b?-1:a>b?1:0,sort=q.sort
@@ -125,7 +127,7 @@ function query({q,today,seq}){
   ||(a.order||0)-(b.order||0)
   ||collator.compare(a.title,b.title))
  postMessage({
-  type:'view',seq,counts,days,completed,samples,total:rows.length,rows:rows.slice(0,q.limit),
+  type:'view',seq,counts,days,completed,samples,total:rows.length,rows:rows.slice(0,q.limit),ids:q.picking?rows.map(t=>t.id):null,
   owners:[...owners],name:config.name,lists:config.lists,forest:q.view==='forest'?growth(today):null
  })
 }
@@ -185,7 +187,7 @@ function complete(t,done,updates){
 }
 
 const dialogs=['task','edit','settings','list','delete','deleteList','import','samples']
-async function change({a,id,i,d,day,owner,done,focus,label}){
+async function change({a,id,i,d,day,owner,done,focus,label,ids,act,list,q,today}){
  const t=tasks.get(id)
  let next=structuredClone(config),updates=new Map(),msg='',all=false,upcoming=''
  if(a==='undo'){
@@ -197,6 +199,20 @@ async function change({a,id,i,d,day,owner,done,focus,label}){
  }else if(a==='reschedule'){
   for(const t of tasks.values())if(!t.done&&t.due&&t.due<day&&(!owner||(owner==='__none'?!t.owner:t.owner===owner)))updates.set(t.id,moved(t,day))
   msg='Moved to today'
+ }else if(a==='clear'){
+  const match=matcher(q,today)
+  for(const t of tasks.values())if(t.done&&match(t))updates.set(t.id,null)
+  msg=`${updates.size} finished ${updates.size===1?'task':'tasks'} deleted`
+ }else if(a==='many'){
+  const items=(ids||[]).map(id=>tasks.get(id)).filter(t=>t&&(act!=='check'||!t.done)),plain={sample:false,fresh:false}
+  if(!items.length)throw Error(act==='check'?'Those tasks are already done.':'Those tasks are already gone.')
+  for(const t of items){
+   if(act==='remove')updates.set(t.id,null)
+   else if(act==='check')updates.set(t.id,complete(t,true,updates))
+   else if(act==='move')updates.set(t.id,day?moved(t,day):{...t,...plain,due:'',anchor:''})
+   else if(act==='list')updates.set(t.id,{...t,...plain,list})
+  }
+  msg=`${items.length} ${items.length===1?'task':'tasks'} ${{remove:'deleted',check:'completed',move:'moved',list:'moved'}[act]}`
  }else if(a==='settings'){
   next.name=d.name
   for(const t of tasks.values())if(t.owner===config.name)updates.set(t.id,{...t,owner:d.name})
@@ -342,7 +358,12 @@ let ready=init(),chain=ready.catch(()=>{ready=null})
 const ops={
  query,
  change:apply,
- export(m){formats();exportFile(m.ext,m.scope)},
+ export(m){formats();exportFile(m)},
+ catalog(){
+  const due=t=>(t.due||'9999-12-31')+(t.time||'24:00')
+  const items=[...tasks.values()].sort((a,b)=>a.done-b.done||(due(a)<due(b)?-1:due(a)>due(b)?1:(a.order||0)-(b.order||0)))
+  postMessage({type:'catalog',items:items.map(({id,title,due,done,list,star})=>({id,title,due,done,list,star}))})
+ },
  convert(m){formats();return convert(m.file)},
  parse:m=>parse(m.file,m.index,m.request),
  cancel(){pending=null;if(self.exportFile)workbook=null}

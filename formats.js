@@ -9,17 +9,34 @@ function spreadsheet(rows,name){
  XLSX.utils.book_append_sheet(book,sheet,'Tasks')
  download('xlsx',XLSX.write(book,{type:'array',bookType:'xlsx',compression:true}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name)
 }
-function exportFile(ext,scope){
- const lists=config.lists.filter(l=>!scope||l.id===scope),items=[...tasks.values()].filter(t=>!scope||t.list===scope),names=new Map(lists.map(l=>[l.id,l.name]))
- if(ext==='json')return download(ext,JSON.stringify({format:'daylist-1',lists,tasks:items},null,2),'application/json')
+function exportFile({ext,ids,fields,name,full,copy}){
+ const items=ids.map(id=>tasks.get(id)).filter(Boolean),used=new Set(items.map(t=>t.list)),chosen=new Set(fields)
+ const lists=config.lists.filter(l=>full||used.has(l.id)),names=new Map(lists.map(l=>[l.id,l.name]))
+ if(!items.length&&!full)throw Error('Tick at least one task.')
+ const deliver=(data,type)=>copy?postMessage({type:'copy',text:data,count:items.length}):download(ext,data,type,name)
+ if(ext==='json')return deliver(JSON.stringify({format:'daylist-1',lists,tasks:items},null,2),'application/json')
  if(ext==='md'){
   const groups=new Map(),line=t=>`- [${t.done?'x':' '}] ${t.title.replace(/[\r\n]+/g,' ')}`
-  for(const t of items){if(!groups.has(t.list))groups.set(t.list,[]);groups.get(t.list).push(line(t),...t.sub.map(s=>'    '+line(s)))}
-  return download(ext,['# Daylist',...[...groups].map(([id,lines])=>`## ${names.get(id)||'No list'}\n\n${lines.join('\n')}`)].join('\n\n')+'\n','text/markdown;charset=utf-8')
+  const extra=t=>{
+   const bits=[chosen.has('star')&&t.star&&'starred',chosen.has('start')&&t.start&&`starts ${t.start}`,chosen.has('due')&&t.due&&`due ${t.due}`,chosen.has('time')&&t.time,chosen.has('repeat')&&t.repeat&&repeatName(t.repeat).toLowerCase(),chosen.has('owner')&&t.owner].filter(Boolean)
+   return bits.length?` (${bits.join(', ')})`:''
+  }
+  for(const t of items){
+   const key=chosen.has('list')?t.list:'*'
+   if(!groups.has(key))groups.set(key,[])
+   groups.get(key).push(line(t)+extra(t),...(chosen.has('notes')&&t.notes?t.notes.split(/\r?\n/).filter(s=>s.trim()).map(s=>'    '+s):[]),...(chosen.has('sub')?t.sub.map(s=>'    '+line(s)):[]))
+  }
+  return deliver(['# Daylist',...[...groups].map(([id,lines])=>`${id==='*'?'':`## ${names.get(id)||'No list'}\n\n`}${lines.join('\n')}`)].join('\n\n')+'\n','text/markdown;charset=utf-8')
  }
- const fields=['Title','Status','Owner','List','Start date','Due date','Time','Repeat','Notes','Starred','Subtasks'],data=items.map(t=>[t.title,t.done?'Completed':'Open',t.owner,names.get(t.list)||'',t.start,t.due,t.time,t.repeat?repeatName(t.repeat):'',t.notes,t.star?'Yes':'No',JSON.stringify(t.sub)])
- if(ext==='xlsx')return spreadsheet([fields,...data])
- csvLib();download('csv','\ufeff'+Papa.unparse({fields,data},{escapeFormulae:true}),'text/csv;charset=utf-8')
+ const columns=[
+  ['title','Title',t=>t.title],['status','Status',t=>t.done?'Completed':'Open'],['owner','Owner',t=>t.owner],['list','List',t=>names.get(t.list)||''],
+  ['start','Start date',t=>t.start],['due','Due date',t=>t.due],['time','Time',t=>t.time],['repeat','Repeat',t=>t.repeat?repeatName(t.repeat):''],
+  ['notes','Notes',t=>t.notes],['star','Starred',t=>t.star?'Yes':'No'],['sub','Subtasks',t=>JSON.stringify(t.sub)]
+ ].filter(([key])=>key==='title'||chosen.has(key))
+ const heads=columns.map(c=>c[1]),data=items.map(t=>columns.map(c=>c[2](t)??''))
+ if(ext==='xlsx')return spreadsheet([heads,...data],name)
+ csvLib()
+ deliver((copy?'':'\ufeff')+Papa.unparse({fields:heads,data},{escapeFormulae:true}),'text/csv;charset=utf-8')
 }
 function csvRows(input){
  csvLib()
