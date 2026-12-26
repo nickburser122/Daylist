@@ -34,7 +34,11 @@ const expanded=new Set(),ignored=new Set(),picked=new Set()
 const hovers=matchMedia('(hover:hover)').matches
 const many=(n,word='task')=>`${n} ${word}${n===1?'':'s'}`
 const val=name=>modal.querySelector(`[name="${name}"]`)?.value
-let model,draft,batch,seq=0,fold=false,timer,searchTimer,staged=false,request=0,adding=false,dragged='',update,landing=-1,picking=false,lastTick='',out=null,swipe=null
+const weightNotes=['Can slip','','Matters','Must happen']
+const gauge=n=>`<svg class="gauge w${n}" viewBox="0 0 20 20" aria-hidden="true">${[6,9,12,15].map((h,i)=>`<rect x="${2+i*4.25}" y="${17.5-h}" width="3" height="${h}" rx="1.2" class="${i<=n?'lit':''}"/>`).join('')}</svg>`
+const face=name=>`<i class="face" style="--c:${colors[[...name].reduce((n,c)=>n*31+c.codePointAt(0)>>>0,7)%colors.length]}">${esc(name.trim().split(/\s+/).slice(0,2).map(w=>[...w][0]).join('').toUpperCase())}</i>`
+const sharedList=id=>model.lists.find(l=>l.id===id&&l.shared)
+let invite=null,sharing='',confirmed='',model,draft,batch,seq=0,fold=false,timer,searchTimer,staged=false,request=0,adding=false,dragged='',update,landing=-1,picking=false,lastTick='',out=null,swipe=null
 
 const actions=(label,del='',extra='')=>`<div class="flex actions">${del?`<button type="button" class="danger" data-a="${del}">Delete</button>`:''}${extra}<button class="primary">${label}</button></div>`
 const field=(label,name,value)=>`<label>${label}<input name="${name}" autocomplete="off" value="${esc(value)}"></label>`
@@ -76,6 +80,7 @@ worker.onmessage=({data:m})=>{
  if(m.type==='view'&&m.seq===seq){
   model=m
   render()
+  if(sharing&&modal.open)paintShare()
   if(q.view==='today'&&q.day===now()&&!q.owner&&q.sort==='default')remember('daylist.last',{day:q.day,model:{...m,rows:m.rows.slice(0,30)}})
  }
  if(m.type==='saved'){
@@ -89,9 +94,17 @@ worker.onmessage=({data:m})=>{
   if(m.next)notify(`Done · back ${when(m.next)}`,'undo')
   else if(m.msg)notify(m.msg,m.undo?'undo':'')
   else $('#toast').replaceChildren()
-  if(m.all)go('all')
+  if(m.a==='share'){refresh();send('link',{id:m.home})}
+  else if(m.home)go(m.home)
+  else if(m.all)go('all')
   else if(m.a==='check')setTimeout(refresh,320)
   else refresh()
+ }
+ if(m.type==='link')shareDialog(m)
+ if(m.type==='invite'){
+  history.replaceState(null,'',location.pathname+location.search)
+  if(m.have)go(m.have)
+  else joinDialog(m)
  }
  if(m.type==='file'){
   const a=document.createElement('a')
@@ -134,9 +147,11 @@ function row(t){
  const due=t.due&&(q.view!=='today'||t.due!==q.day)?t.due:''
  const late=t.due&&t.due<now()&&!t.done
  const stamp=[due?when(due):'',t.time?clock(t.time):''].filter(Boolean).join(', ')
- const owner=t.owner&&t.owner!==model.name&&t.owner!=='Me'?t.owner:''
- const steps=t.sub.length?`<button class="steps" data-a="expand" aria-expanded="${expanded.has(t.id)}">${icon('list-tree')}${t.sub.filter(s=>s.done).length} of ${t.sub.length}${icon(expanded.has(t.id)?'chevron-up':'chevron-down')}</button>`:''
+ const team=sharedList(t.list),others=t.owner&&t.owner!==model.name&&t.owner!=='Me',owner=others&&!team?t.owner:''
+ const {level,auto}=weigh(t),partly=hasRatedSteps(t)&&!t.done&&t.sub.some(s=>s.done)?` · ${Math.round(progressOf(t)*100)}%`:''
+ const steps=t.sub.length?`<button class="steps" data-a="expand" aria-expanded="${expanded.has(t.id)}">${icon('list-tree')}${t.sub.filter(s=>s.done).length} of ${t.sub.length}${partly}${icon(expanded.has(t.id)?'chevron-up':'chevron-down')}</button>`:''
  const meta=[
+  team&&(others||!t.owner||q.view===t.list)?`<button class="who" data-a="assign" aria-haspopup="listbox" aria-label="${t.owner?`Assigned to ${esc(t.owner)}, change`:'Assign'}">${t.owner?face(t.owner):icon('users')}<span class="truncate">${t.owner?t.owner===model.name?'You':esc(t.owner):'Assign'}</span></button>`:'',
   stamp?t.done?`<span>${esc(stamp)}</span>`:`<button class="${late?'late':''}" data-a="redate" aria-haspopup="dialog" aria-label="${esc(stamp)}, change date">${esc(stamp)}</button>`:'',
   t.repeat?`<span>${icon('repeat')}${esc(repeatName(t.repeat,t.anchor||t.due))}</span>`:'',
   list?`<button class="tag" style="--c:${esc(list.color)}" data-a="listgo" data-list="${esc(list.id)}"><i class="dot"></i><span class="truncate">${esc(list.name)}</span></button>`:'',
@@ -146,8 +161,8 @@ function row(t){
  ].join('')
  const tool=(a,name,label,symbol)=>`<button class="tool ${a}" data-a="${a}" data-tip="${name}" aria-label="${esc(label)}">${icon(symbol)}</button>`
  const tools=(!t.done&&t.due<=now()?tool('later','Tomorrow',`Move ${t.title} to tomorrow`,'sunrise'):'')+tool('trash','Delete',`Delete ${t.title}`,'trash')+tool('menu','More',`More for ${t.title}`,'ellipsis')
- const subs=expanded.has(t.id)?`<div class="substeps">${t.sub.map((s,i)=>`<div class="subline"><button data-a="sub" data-i="${i}" class="check ${s.done?'done':''}" aria-label="${s.done?'Reopen':'Complete'} ${esc(s.title)}">${icon('check')}</button>${s.done?`<s>${esc(s.title)}</s>`:`<span>${esc(s.title)}</span>`}</div>`).join('')}</div>`:''
- return `<div class="task" data-id="${esc(t.id)}" draggable="${!t.done&&hovers}"><div class="row ${t.done?'finished':''}"><button class="check ${t.done?'done':''}" data-a="check" aria-label="${t.done?'Reopen':'Complete'} ${esc(t.title)}">${icon('check')}</button><div class="taskbody"><button class="title" data-a="edit">${esc(t.title)}</button>${meta?`<div class="meta">${meta}</div>`:''}</div>${tools}<button class="star ${t.star?'on':''}" data-a="star" aria-label="Star ${esc(t.title)}" aria-pressed="${!!t.star}">${icon('star')}</button></div>${subs}</div>`
+ const subs=expanded.has(t.id)?`<div class="substeps">${t.sub.map((s,i)=>`<div class="subline"><button data-a="sub" data-i="${i}" class="check ${s.done?'done':''}" aria-label="${s.done?'Reopen':'Complete'} ${esc(s.title)}">${icon('check')}</button>${s.done?`<s>${esc(s.title)}</s>`:`<span>${esc(s.title)}</span>`}<button class="weight ${rated(s.weight)?'':'unset'}" data-a="weighstep" data-i="${i}" aria-haspopup="listbox" aria-label="Weight of ${esc(s.title)}: ${weightNames[levelOf(s)]}">${gauge(levelOf(s))}</button></div>`).join('')}</div>`:''
+ return `<div class="task" data-id="${esc(t.id)}" draggable="${!t.done&&hovers}"><div class="row ${t.done?'finished':''}"><button class="check ${t.done?'done':''}" data-a="check" aria-label="${t.done?'Reopen':'Complete'} ${esc(t.title)}">${icon('check')}</button><div class="taskbody"><button class="title" data-a="edit">${esc(t.title)}</button>${meta?`<div class="meta">${meta}</div>`:''}</div>${tools}<button class="weight" data-a="weigh" data-tip="${weightNames[level]}${auto?', from its steps':''}" aria-haspopup="listbox" aria-label="Weight of ${esc(t.title)}: ${weightNames[level]}">${gauge(level)}</button><button class="star ${t.star?'on':''}" data-a="star" aria-label="Star ${esc(t.title)}" aria-pressed="${!!t.star}">${icon('star')}</button></div>${subs}</div>`
 }
 
 function focusKey(el){
@@ -158,16 +173,16 @@ function renderNav(){
  const keys=['search','today',...(model.counts.overdue||q.view==='overdue'?['overdue']:[]),'upcoming','star','all','done','forest']
  $('#nav').innerHTML=keys.map(k=>navItem(k,views[k][0],icon(views[k][1]))).join('')
   +`<div class="bar">Lists<button aria-label="Add list" data-a="newlist">${icon('plus')}</button></div>`
-  +model.lists.map(l=>navItem(l.id,l.name,`<i class="dot" style="--c:${esc(l.color)}"></i>`)).join('')
+  +model.lists.map(l=>navItem(l.id,l.name,l.shared?`<i class="crew" style="--c:${esc(l.color)}">${icon('users')}</i>`:`<i class="dot" style="--c:${esc(l.color)}"></i>`)).join('')
 }
 
 function renderHero(list){
- const {total,completed,forest}=model,v=q.view,agenda=v==='today',today=q.day===now()
+ const {total,completed,forest,uneven}=model,share=completed===total?1:Math.min(.97,model.share??completed/total),v=q.view,agenda=v==='today',today=q.day===now()
  const title=list?.name||(agenda&&!today?fmt(q.day,{weekday:'long'}):views[v]?.[0]||'All tasks')
  const tracked=agenda||!!list||v==='star'||v==='all'
- const tally=forest?`${forest.total} ${forest.total===1?'tree':'trees'} planted`:!total?'':tracked?`${completed} of ${total} done`:`${total} ${total===1?'task':'tasks'}`
+ const tally=forest?`${forest.total} ${forest.total===1?'tree':'trees'} planted`:!total?'':tracked?`${completed} of ${total} done${uneven&&share<1?` · ${Math.round(share*100)}% by weight`:''}`:`${total} ${total===1?'task':'tasks'}`
  const jump=agenda?`<button data-a="jump" aria-haspopup="dialog" aria-label="Go to another day">${fmt(q.day,{weekday:today?innerWidth<=800?'short':'long':undefined,month:'long',day:'numeric',year:'numeric'})}${icon('chevron-down')}</button>`:''
- const line=jump+(tally?`<span>${tally}</span>`:'')
+ const line=jump+(list?`<button data-a="share">${icon('users')}${list.shared?'Invite':'Share'}</button>`:'')+(tally?`<span>${tally}</span>`:'')
  $('#head').innerHTML=`<h1><span class="truncate">${esc(title)}</span>${list?`<button data-a="editlist" aria-label="Edit list">${icon('ellipsis')}</button>`:''}</h1><p>${line||'&nbsp;'}</p>`
  $('#band').hidden=!agenda
  if(agenda){
@@ -179,7 +194,7 @@ function renderHero(list){
   $('#week').innerHTML=`<button data-a="prev" aria-label="Previous week">${icon('chevron-left')}</button>${days}<button data-a="next" aria-label="Next week">${icon('chevron-right')}</button>`
  }
  if(forest)setScene({progress:Math.min(1,forest.streak/7),planted:forest.total})
- else setScene({progress:v==='done'&&total?1:tracked&&total?completed/total:0,planted:completed,color:list?.color})
+ else setScene({progress:v==='done'&&total?1:tracked&&total?share:0,planted:completed,color:list?.color})
 }
 
 function renderForest({days,minutes,streak,best}){
@@ -204,15 +219,22 @@ function renderForest({days,minutes,streak,best}){
  $('.plots').scrollLeft=9999
 }
 
+function crew(){
+ const {people,free}=model.team,top=Math.max(1,free.load,...people.map(p=>p.load)),total=free.load+people.reduce((n,p)=>n+p.load,0)
+ const card=(p,i,value,label,symbol)=>`<button class="mate ${q.owner===value?'on':''}" data-a="mate" data-i="${i}" data-owner="${esc(value)}" aria-pressed="${q.owner===value}" aria-label="${esc(label)}, ${p.open} open, ${Math.round(total?p.load/total*100:0)}% of the remaining weight">${symbol}<span><b class="truncate">${esc(label)}</b><small>${p.open} open</small></span><i class="load" style="--w:${Math.round(p.load/top*100)}%"></i></button>`
+ return `<div class="crewbar" role="group" aria-label="People">${people.map((p,i)=>card(p,i,p.name,p.name===model.name?'You':p.name,face(p.name))).join('')}${free.open?card(free,'free','__none','Unassigned',`<i class="face nobody">${icon('users')}</i>`):''}</div>`
+}
 function renderBody(){
  if(model.forest){renderForest(model.forest);return}
  const {rows,total,completed}=model,v=q.view,open=rows.filter(t=>!t.done),done=rows.filter(t=>t.done)
  const parts=[]
+ if(model.team)parts.push(crew())
+ if(model.failed&&(model.team||Object.keys(model.waiting||{}).length))parts.push('<div class="notice"><span>Not synced right now. Your changes are saved here and will send on their own.</span></div>')
  if(v==='search')parts.push(`<div class="seek"><input id="search" class="search" inputmode="search" autocomplete="off" aria-label="Search" placeholder="Search tasks, notes and steps" value="${esc(q.term)}">${q.term?`<button data-a="unseek" aria-label="Clear search">${icon('x')}</button>`:''}</div>`)
  if(v==='today'&&q.day===now()&&model.counts.overdue&&!q.owner)parts.push(`<div class="notice"><span>${model.counts.overdue} left from earlier</span><button data-a="go" data-id="overdue">See them</button><button data-a="reschedule"><b>Move to today</b></button></div>`)
  if(v==='overdue'&&total)parts.push('<div class="notice"><span>Start fresh?</span><button data-a="reschedule"><b>Move all to today</b></button></div>')
  if(total||q.owner){
-  const filter=model.owners.length>1||q.owner?`<button data-a="filter">${icon('list-filter')}${q.owner?esc(q.owner==='__none'?'Unassigned':q.owner):'Filter'}</button>`:''
+  const filter=!model.team&&(model.owners.length>1||q.owner)?`<button data-a="filter">${icon('list-filter')}${q.owner?esc(q.owner==='__none'?'Unassigned':q.owner):'Filter'}</button>`:''
   parts.push(`<div class="group"><h2>${v==='done'?'Finished':`${total-completed} to do`}</h2><div class="flex">${total&&!picking?`<button data-a="select">${icon('square-check')}Select</button>`:''}${v==='done'&&total&&!picking?`<button data-a="clear">${icon('trash')}Delete all</button>`:''}${total>1?`<button data-a="sort">${icon('arrow-up-down')}${q.sort==='default'?'Sort':'Sorted'}</button>`:''}${filter}</div></div>`)
  }
  parts.push(open.map(row).join(''))
@@ -235,7 +257,7 @@ function renderTray(){
  if(!picking)return
  const act=(a,label,symbol)=>`<button data-a="${a}" ${off}>${icon(symbol)}${label}</button>`
  const full=model.ids?.length&&model.ids.every(id=>picked.has(id))
- tray.innerHTML=`<div class="flex"><button data-a="unselect" aria-label="Stop selecting">${icon('x')}</button><b aria-live="polite">${n} selected</b><button data-a="everything" class="soft">${full?'None':'All'}</button></div><div class="flex acts">${act('manydone','Done','check')}${act('manydate','Date','calendar-days')}${act('manylist','List','layers')}${act('manyexport','Export','download')}${act('manytrash','Delete','trash')}</div>`
+ tray.innerHTML=`<div class="flex"><button data-a="unselect" aria-label="Stop selecting">${icon('x')}</button><b aria-live="polite">${n} selected</b><button data-a="everything" class="soft">${full?'None':'All'}</button></div><div class="flex acts">${act('manydone','Done','check')}${act('manydate','Date','calendar-days')}${act('manylist','List','layers')}<button data-a="manyweight" ${off}>${gauge(3)}Weight</button>${model.team?act('manyassign','Assign','users'):''}${act('manyexport','Export','download')}${act('manytrash','Delete','trash')}</div>`
 }
 function startPicking(id){
  picking=true
@@ -271,18 +293,37 @@ function moveTo(ids,day){
 function pickDate(t,anchor,at){
  openCalendar(anchor,{label:'Change date',value:t.due||'',at,pick:day=>{if(day!==(t.due||''))moveTo([t.id],day)}})
 }
+function setWeight(ids,weight){
+ change({a:'many',act:'weight',ids,weight,label:rated(weight)?`Marked ${weightNames[weight].toLowerCase()}`:'Weight now adds up from the steps'})
+}
+function weightMenu(anchor,value,pick,steps=false){
+ openMenu(anchor,{label:'Weight',value,pick,items:[...[3,2,1,0].map(n=>[n,weightNames[n],{html:gauge(n),note:weightNotes[n]}]),...(steps?[['','Add up the steps',{icon:'list-tree'}]]:[])]})
+}
+function weighTask(t,anchor){
+ const steps=hasRatedSteps(t)
+ weightMenu(anchor,rated(t.weight)?t.weight:steps?'':1,w=>setWeight([t.id],w),steps)
+}
+function teammates(id){
+ const people=model.team?.id===id?[...model.team.people].sort((a,b)=>a.load-b.load):(sharedList(id)?.people||[]).map(name=>({name}))
+ const clear=people.length>1&&people[0].load<people[1].load
+ return [...people.map((p,i)=>[p.name,p.name===model.name?`${p.name} (you)`:p.name,{html:face(p.name),note:p.open===undefined?'':clear&&!i?'lightest load':`${p.open} open`}]),['','Unassigned',{html:`<i class="face nobody">${icon('users')}</i>`}]]
+}
+function assign(ids,list,value,anchor,at){
+ openMenu(anchor,{label:'Assign to',items:teammates(list),value,at,pick:owner=>change({a:'many',act:'assign',ids,owner,label:owner?`Assigned to ${owner===model.name?'you':owner}`:'Unassigned'})})
+}
 function taskMenu(t,anchor,at){
  const items=[
   ['edit','Edit',{icon:'pencil'}],['check',t.done?'Reopen':'Complete',{icon:'check'}],
   ...(t.due!==now()?[['today','Move to today',{icon:'sun'}]]:[]),
   ...(t.due!==shift(now(),1)?[['tomorrow','Move to tomorrow',{icon:'sunrise'}]]:[]),
   ['date','Pick a date…',{icon:'calendar-days'}],['star',t.star?'Remove star':'Star',{icon:'star'}],
+  ...(sharedList(t.list)?[['assign','Assign…',{icon:'users'}]]:[]),
   ...(t.done?[]:[['focus','Focus',{icon:'timer'}]]),
   ['select','Select',{icon:'square-check'}],['export','Export this task…',{icon:'download'}],['delete','Delete',{icon:'trash',danger:true}]
  ]
  const run={
   edit:()=>editor(t),check:()=>change({a:'check',id:t.id,done:!t.done}),today:()=>moveTo([t.id],now()),tomorrow:()=>moveTo([t.id],shift(now(),1)),
-  date:()=>pickDate(t,anchor,at),star:()=>change({a:'star',id:t.id}),focus:()=>startFocus(t),select:()=>startPicking(t.id),export:()=>openExport([t.id]),delete:()=>trash(t)
+  date:()=>pickDate(t,anchor,at),star:()=>change({a:'star',id:t.id}),assign:()=>assign([t.id],t.list,t.owner||'',anchor,at),focus:()=>startFocus(t),select:()=>startPicking(t.id),export:()=>openExport([t.id]),delete:()=>trash(t)
  }
  openMenu(anchor,{label:`Actions for ${t.title}`,items,at,command:true,pick:v=>run[v]()})
 }
@@ -311,14 +352,23 @@ function render(){
 
 function defaults(){
  return {
-  today:now(),lists:model.lists,
+  today:now(),lists:model.lists,me:model.name,people:[...new Set([...(sharedList(q.view)?.people||[]),...model.lists.flatMap(l=>l.people||[]),...model.owners])],
   due:q.view==='today'?q.day:q.view==='upcoming'?shift(now(),1):now(),
   list:model.lists.find(l=>l.id===q.view)?.id||'',
   star:q.view==='star'
  }
 }
+function compose(raw,skip){
+ const read=readTask(raw,defaults(),skip),{task,found}=read
+ if(found.includes('owner')&&!task.list&&task.owner!==model.name){
+  const homes=model.lists.filter(l=>l.shared&&l.people.includes(task.owner))
+  if(homes.length===1)task.list=homes[0].id
+ }
+ return read
+}
 function newTask(values){
- return {id:crypto.randomUUID(),sub:[],notes:'',start:'',time:'',repeat:'',owner:q.owner==='__none'?'':q.owner||model.name,done:false,...values}
+ const team=sharedList(q.view)&&values.list===q.view
+ return {id:crypto.randomUUID(),sub:[],notes:'',start:'',time:'',repeat:'',weight:'',owner:q.owner==='__none'?'':q.owner||(team?'':model.name),done:false,...values}
 }
 function preview(){
  if(!model)return
@@ -326,19 +376,19 @@ function preview(){
  box.classList.toggle('hint',!raw.trim())
  if(!raw.trim()){
   ignored.clear()
-  const name=(model.lists[0]?.name||'').replace(/\s/g,'')
-  box.innerHTML=`<span>Try “Call Sam tomorrow 5pm${name?` #${esc(name)}`:''}” or “Stretch every day”.</span>`
+  const mate=sharedList(q.view)?.people.find(p=>p!==model.name)
+  box.innerHTML=`<span>Try “${mate?`Send the brief friday @${esc(mate.replace(/\s/g,''))} !!`:'Send the brief friday 5pm !!'}”. !! is heavy, !!! is critical, ~ is light.</span>`
   return
  }
- const {task,found}=readTask(raw,defaults(),ignored),list=model.lists.find(l=>l.id===task.list)
+ const {task,found}=compose(raw,ignored),list=model.lists.find(l=>l.id===task.list)
  const chip=(kind,label)=>found.includes(kind)?`<button type="button" class="chip" data-a="ignore" data-kind="${kind}" aria-label="${esc(label)}, keep as plain text">${esc(label)}${icon('x')}</button>`:`<span class="chip quiet">${esc(label)}</span>`
- box.innerHTML=chip('due',when(task.due))+(task.time?chip('time',clock(task.time)):'')+(task.repeat?chip('repeat',repeatName(task.repeat,task.due)):'')+(list?chip('list',list.name):'')+(task.star?chip('star','Starred'):'')
+ box.innerHTML=chip('due',when(task.due))+(task.time?chip('time',clock(task.time)):'')+(task.repeat?chip('repeat',repeatName(task.repeat,task.due)):'')+(list?chip('list',list.name):'')+(task.owner?chip('owner',task.owner===model.name?'You':task.owner):'')+(rated(task.weight)?chip('weight',weightNames[task.weight]):'')+(task.star?chip('star','Starred'):'')
 }
 function capture(){
  const raw=quick.value.trim()
  if(!model||!raw){quick.focus();return}
  if(adding)return
- const {task}=readTask(raw,defaults(),ignored)
+ const {task}=compose(raw,ignored)
  adding=true
  change({a:'task',d:newTask(task),label:`Added · ${when(task.due)}`})
 }
@@ -354,10 +404,10 @@ function readLines(input){
   const [,space,mark,title]=line.match(/^(\s*)(?:(?:[-*+•]|\d+[.)])\s+)?(?:\[([ xX])\]\s+)?(.*)$/)
   if(!title.trim())continue
   const depth=space.replace(/\t/g,'    ').length,done=/x/i.test(mark||''),parent=rows.at(-1)
-  if(parent&&depth>indent)parent.sub.push({title:title.trim(),done})
+  if(parent&&depth>indent)parent.sub.push({done,...readStep(title)})
   else{
    indent=depth
-   rows.push(newTask({...readTask(title.trim(),defaults()).task,done}))
+   rows.push(newTask({...compose(title.trim()).task,done}))
   }
  }
  return rows
@@ -375,7 +425,29 @@ function dialog(title,html,wide=false){
  modal.querySelector('[autofocus]')?.focus()
 }
 function subfield(s={}){
- return `<div class="subline"><button type="button" class="check ${s.done?'done':''}" data-a="stepdone" role="checkbox" aria-checked="${!!s.done}" aria-label="Step done">${icon('check')}</button><input placeholder="Step" autocomplete="off" aria-label="Step" value="${esc(s.title)}"><button type="button" data-a="remove" aria-label="Remove step">${icon('x')}</button></div>`
+ return `<div class="subline"><button type="button" class="check ${s.done?'done':''}" data-a="stepdone" role="checkbox" aria-checked="${!!s.done}" aria-label="Step done">${icon('check')}</button><input placeholder="Step" autocomplete="off" aria-label="Step" value="${esc(s.title)}"><button type="button" class="weight ${rated(s.weight)?'':'unset'}" data-a="stepweight" data-w="${rated(s.weight)?s.weight:''}" aria-haspopup="listbox" aria-label="Step weight: ${weightNames[levelOf(s)]}">${gauge(levelOf(s))}</button><button type="button" data-a="remove" aria-label="Remove step">${icon('x')}</button></div>`
+}
+function readSteps(f){
+ return [...f.querySelectorAll('.subline')].map(r=>{
+  const w=r.querySelector('.weight').dataset.w
+  return {title:r.querySelector('input').value.trim(),done:r.querySelector('.check').classList.contains('done'),...(w!==''&&{weight:+w})}
+ }).filter(s=>s.title)
+}
+function paintWeight(){
+ const f=$('#task')
+ if(!f)return
+ const value=val('weight'),sub=readSteps(f),steps=hasRatedSteps({sub}),{level}=weigh({weight:value===''?'':+value,sub})
+ f.querySelectorAll('[data-a=segment][data-name=weight]').forEach(b=>b.setAttribute('aria-checked',+b.dataset.val===level))
+ $('#weightnote').innerHTML=!steps?'':value===''?'Adds up from the steps':'<button type="button" class="ghost" data-a="autoweight">Add up the steps instead</button>'
+}
+function pickStepWeight(b){
+ weightMenu(b,b.dataset.w===''?1:+b.dataset.w,w=>{
+  b.dataset.w=w
+  b.classList.remove('unset')
+  b.innerHTML=gauge(w)
+  b.setAttribute('aria-label',`Step weight: ${weightNames[w]}`)
+  setControl('weight','')
+ })
 }
 function addStep(){
  $('#subs').insertAdjacentHTML('beforeend',subfield())
@@ -386,16 +458,19 @@ function editor(t,values={}){
  draft=t||newTask({due,list,star,title:'',...values})
  const d=draft,quickDates=[['Today',now()],['Tomorrow',shift(now(),1)],['Next week',shift(now(),7)],['No date','']]
  const repeats=[...new Set(['1d','wd','1w','2w','1m','1y',d.repeat].filter(Boolean))].map(code=>[code,repeatName(code)])
+ const team=sharedList(d.list),who=`<div class="control"><span>${team?'Assigned to':'Owner'}</span><div class="combo"><input name="owner" aria-label="${team?'Assigned to':'Owner'}" autocomplete="off" placeholder="${team?'Anyone':''}" value="${esc(d.owner)}"><button type="button" data-a="owners" aria-haspopup="listbox" aria-label="Choose a person">${icon('chevron-down')}</button></div></div>`
  const focus=t&&!t.done?`<button type="button" class="ghost" data-a="focus">${icon('timer')}Focus</button>`:''
  dialog(t?'Task':'New task',`<form id="task" novalidate><input name="title" class="big" autocomplete="off" aria-label="Task title" ${t?'':'autofocus'} placeholder="What needs doing?" value="${esc(d.title)}">
  <div class="picks">${quickDates.map(([label,value])=>`<button type="button" class="chip ${(d.due||'')===value?'':'quiet'}" data-a="setdue" data-val="${value}">${label}</button>`).join('')}</div>
- <div class="grid">${control('date','Due','due',d.due)}${control('time','Time','time',d.time)}${control('menu','Repeat','repeat',d.repeat||'',{items:[['','Never'],...repeats]})}${control('menu','List','list',d.list||'',{items:[['','No list'],...listItems()]})}</div>
+ ${segment('Weight','weight',weightNames.map((n,i)=>[String(i),n]),rated(d.weight)?String(d.weight):'')}<div id="weightnote"></div>
+ <div class="grid">${control('date','Due','due',d.due)}${control('time','Time','time',d.time)}${control('menu','Repeat','repeat',d.repeat||'',{items:[['','Never'],...repeats]})}${control('menu','List','list',d.list||'',{items:[['','No list'],...listItems()]})}${team?who:''}</div>
  <button type="button" class="switch" role="switch" aria-checked="${!!d.star}" data-a="switch">${icon('star')}Starred<i></i><input type="hidden" name="star" value="${d.star?'on':''}"></button>
  <div id="subs">${d.sub.map(subfield).join('')}</div><button type="button" class="ghost" data-a="addsub">${icon('plus')}Add step</button>
  <label>Notes<textarea name="notes">${esc(d.notes)}</textarea></label>
- ${reveal('More',`<div class="grid">${control('date','Start date','start',d.start)}<div class="control"><span>Owner</span><div class="combo"><input name="owner" aria-label="Owner" autocomplete="off" value="${esc(d.owner)}"><button type="button" data-a="owners" aria-haspopup="listbox" aria-label="Choose an owner">${icon('chevron-down')}</button></div></div></div>`,!!(d.start||d.owner&&d.owner!==model.name))}
+ ${reveal('More',`<div class="grid">${control('date','Start date','start',d.start)}${team?'':who}</div>`,!!(d.start||!team&&d.owner&&d.owner!==model.name))}
  ${actions(t?'Save':'Add task',t?'delete':'',focus)}</form>`)
  modal.dataset.mode=t?'edit':'new'
+ paintWeight()
 }
 function saveTask(f){
  const d=Object.fromEntries(new FormData(f))
@@ -412,7 +487,8 @@ function saveTask(f){
   return false
  }
  d.star=!!d.star
- d.sub=[...f.querySelectorAll('.subline')].map(r=>({title:r.querySelector('input').value.trim(),done:r.querySelector('.check').classList.contains('done')})).filter(s=>s.title)
+ d.weight=d.weight===''?'':+d.weight
+ d.sub=readSteps(f)
  if(modal.dataset.mode==='new'){change({a:'task',d:{...draft,...d}});return true}
  const before={...draft,star:!!draft.star}
  for(const k in d)if(JSON.stringify(d[k])===JSON.stringify(before[k]??''))delete d[k]
@@ -422,11 +498,45 @@ function saveTask(f){
 }
 function listEditor(l){
  const chosen=l?.color||colors[model.lists.length%6]
- dialog(l?'Edit list':'New list',`<form id="list" novalidate><input name="name" class="big" autocomplete="off" aria-label="List name" autofocus maxlength="45" placeholder="List name" value="${esc(l?.name)}"><div class="control"><span>Color</span><div class="swatches" role="radiogroup" aria-label="Color">${colors.map((c,i)=>`<button type="button" role="radio" data-a="segment" data-name="color" data-val="${c}" aria-label="${colorNames[i]}" style="--c:${c}" aria-checked="${c===chosen}"></button>`).join('')}</div><input type="hidden" name="color" value="${esc(chosen)}"></div><input type="hidden" name="id" value="${esc(l?.id)}">${actions('Save list',l?'deleteList':'')}</form>`)
+ dialog(l?'Edit list':'New list',`<form id="list" novalidate><input name="name" class="big" autocomplete="off" aria-label="List name" autofocus maxlength="45" placeholder="List name" value="${esc(l?.name)}"><div class="control"><span>Color</span><div class="swatches" role="radiogroup" aria-label="Color">${colors.map((c,i)=>`<button type="button" role="radio" data-a="segment" data-name="color" data-val="${c}" aria-label="${colorNames[i]}" style="--c:${c}" aria-checked="${c===chosen}"></button>`).join('')}</div><input type="hidden" name="color" value="${esc(chosen)}"></div><input type="hidden" name="id" value="${esc(l?.id)}">${actions('Save list',l&&!l.shared?'deleteList':'',l?.shared?'<button type="button" class="danger" data-a="leave">Leave list</button>':'')}</form>`)
+}
+const knownName=()=>model.name==='Me'?'':model.name
+function openShare(list){
+ if(list.shared){send('link',{id:list.id});return}
+ dialog(`Share ${esc(list.name)}`,`<form id="share" novalidate><p>You get a link to send. Anyone who has it can see and change this list. Your other lists stay private.</p>${field('Your name, so people know who is who','name',knownName())}<input type="hidden" name="id" value="${esc(list.id)}">${actions('Create link')}</form>`)
+ if(!knownName())modal.querySelector('[name=name]').focus()
+}
+function shareDialog({id,key}){
+ const list=sharedList(id)
+ if(!list){setTimeout(()=>send('link',{id}),100);return}
+ dialog(`Invite to ${esc(list.name)}`,`<p>Send this link to your team. They open it, type a name and they are in.</p><div class="linkrow"><input id="link" readonly aria-label="Invite link" value="${esc(location.href.split('#')[0])}#join=${esc(key)}"><button class="primary" data-a="copylink">${icon('copy')}Copy</button></div><p id="linkstate" role="status"></p><div id="mates"></div>`)
+ sharing=id
+ paintShare()
+}
+function paintShare(){
+ const list=sharedList(sharing),wait=model.waiting?.[sharing]
+ if(!list||!$('#mates'))return
+ $('#linkstate').textContent=wait?model.failed?'Cannot reach the server. The link will work once this device is back online.':'Sending the list…':'Treat the link like a key. Tasks are encrypted before they leave this browser.'
+ modal.querySelector('[data-a=copylink]').disabled=!!wait
+ $('#mates').innerHTML=list.people.map((name,i)=>`<div class="bar mateline">${face(name)}<b class="truncate">${esc(name)}</b>${name===model.name?'<small>You</small>':`<button class="ghost" data-a="kick" data-i="${i}" aria-label="Remove ${esc(name)}">Remove</button>`}</div>`).join('')
+}
+function joinDialog(m){
+ invite=m
+ confirmed=''
+ dialog(`Join ${esc(m.name)}`,`<form id="join" novalidate><p>${m.people.length?`${esc(m.people.slice(0,4).join(', '))}${m.people.length>4?` and ${m.people.length-4} more`:''} · `:''}${many(m.count)} open</p>${field('Your name','name',knownName())}${actions('Join list')}</form>`)
+ modal.querySelector('[name=name]').focus()
+}
+function confirmLeave(list){
+ const alone=list.people.every(p=>p===model.name),wait=model.waiting?.[list.id]
+ dialog(`Leave ${esc(list.name)}?`,`<p>${alone?'You are the only one here, so export the list first if you want to keep it.':'It stays with everyone else and disappears from this device.'} You can come back with the invite link.</p>${wait?`<p class="danger">${many(wait,'change')} not sent yet will be lost.</p>`:''}<div class="flex actions"><button data-a="close">Stay</button><button class="primary" data-a="leavenow">Leave list</button></div>`)
+}
+function readInvite(){
+ const key=location.hash.match(/^#join=(.+)$/)?.[1]
+ if(key)send('peek',{key})
 }
 function settings(){
- const keys=[['N','New task'],['/','Search'],[`${mac?'⌘':'Ctrl'} Z`,'Undo'],['J K','Move through tasks'],['X','Complete'],['T','Move to tomorrow'],['S','Star'],['F','Focus'],['Del','Delete'],['V','Select tasks'],['E','Export']]
- dialog('Settings',`<form id="settings" novalidate>${field('Your name','name',model.name)}${segment('Theme','theme',[['system','System'],['light','Day'],['dark','Night']],preference)}<p>Your tasks stay in this browser. Export a backup before changing devices or clearing browser data.</p>${reveal('Keyboard shortcuts',`<dl class="keys">${keys.map(([k,label])=>`<div><dt><kbd>${k}</kbd></dt><dd>${label}</dd></div>`).join('')}</dl><p>Shift-click a task to start selecting, then Shift-click another to take everything between.</p>`)}<div class="flex actions">${model.samples?'<button type="button" class="danger" data-a="samples">Remove sample tasks</button>':''}<button class="primary">Save</button></div></form>`)
+ const keys=[['N','New task'],['/','Search'],[`${mac?'⌘':'Ctrl'} Z`,'Undo'],['J K','Move through tasks'],['X','Complete'],['T','Move to tomorrow'],['S','Star'],['1 – 4','Light to critical'],['A','Assign'],['F','Focus'],['Del','Delete'],['V','Select tasks'],['E','Export']]
+ dialog('Settings',`<form id="settings" novalidate>${field('Your name','name',model.name)}${segment('Theme','theme',[['system','System'],['light','Day'],['dark','Night']],preference)}<p>Your tasks stay in this browser. Only shared lists leave it, encrypted. Export a backup before changing devices or clearing browser data.</p>${reveal('Keyboard shortcuts',`<dl class="keys">${keys.map(([k,label])=>`<div><dt><kbd>${k}</kbd></dt><dd>${label}</dd></div>`).join('')}</dl><p>Shift-click a task to start selecting, then Shift-click another to take everything between.</p>`)}<div class="flex actions">${model.samples?'<button type="button" class="danger" data-a="samples">Remove sample tasks</button>':''}<button class="primary">Save</button></div></form>`)
 }
 function transfer(){
  request++
@@ -436,10 +546,10 @@ function transfer(){
  <button class="option" data-a="choose">${icon('upload')}Import tasks</button><input hidden type="file" accept=".csv,.xlsx,.md,.markdown,.json" id="file">
  <button class="option" data-a="convert">${icon('arrow-left-right')}Convert CSV to Excel</button><input hidden type="file" accept=".csv" id="convert">
  ${reveal('File formats & Notion exports',`<p>In Notion, export a database as Markdown & CSV. Unzip it and choose the CSV. Convert keeps all columns as text in an XLSX file without adding tasks.</p>
- <p>To import CSV or XLSX, use Title, Name or Task in the first row. Optional: Status, Owner, List, Start date, Due date, Time, Repeat, Notes, Starred and Subtasks. Use YYYY-MM-DD and HH:mm. Other columns are ignored.</p>
+ <p>To import CSV or XLSX, use Title, Name or Task in the first row. Optional: Status, Owner, List, Weight, Start date, Due date, Time, Repeat, Notes, Starred and Subtasks. Use YYYY-MM-DD and HH:mm. Other columns are ignored.</p>
  <p>Markdown reads checkboxes, nested subtasks and level-two list headings. JSON accepts Daylist backups only. Maximum 20 MB per import. No sync, attachments or native notebooks.</p>`)}<p role="status" id="busy"></p>`)
 }
-const exportFields=[['status','Status'],['list','List'],['due','Due date'],['time','Time'],['start','Start date'],['repeat','Repeat'],['owner','Owner'],['star','Starred'],['notes','Notes'],['sub','Steps']]
+const exportFields=[['status','Status'],['list','List'],['weight','Weight'],['due','Due date'],['time','Time'],['start','Start date'],['repeat','Repeat'],['owner','Owner'],['star','Starred'],['notes','Notes'],['sub','Steps']]
 const exportHelp={xlsx:'A spreadsheet with one row per task.',csv:'Opens in Notion, Google Sheets and most other apps.',md:'A checklist for Obsidian, Joplin or any notes app.',json:'Keeps every detail, so you can import it back later.'}
 function openExport(ids){
  const saved=recall('daylist.export')||{},view=q.view
@@ -507,7 +617,7 @@ function finishExport(text){
 }
 function picker(kind,anchor){
  const sort=kind==='sort',key=sort?'sort':'owner'
- const items=sort?[['default','Default'],['due','Due date & time'],['star','Starred first'],['title','Task name'],['owner','Owner']]:[['','Everyone'],['__none','Unassigned'],...model.owners.map(n=>[n,n])]
+ const items=sort?[['default','What matters now'],['weight','Heaviest first'],['due','Due date & time'],['star','Starred first'],['title','Task name'],['owner','Owner']]:[['','Everyone'],['__none','Unassigned'],...model.owners.map(n=>[n,n])]
  openMenu(anchor,{label:sort?'Sort by':'Filter by owner',items,value:q[key],pick:v=>{q[key]=v;refresh()}})
 }
 function markDates(){
@@ -602,7 +712,7 @@ document.addEventListener('click',e=>{
   case 'reschedule':change({a,day:now(),owner:q.owner});break
   case 'details':{
    const raw=quick.value.trim()
-   editor(null,raw?readTask(raw,defaults(),ignored).task:{})
+   editor(null,raw?compose(raw,ignored).task:{})
    break
   }
   case 'ignore':ignored.add(b.dataset.kind);preview();quick.focus();break
@@ -621,7 +731,7 @@ document.addEventListener('click',e=>{
   case 'stepdone':b.setAttribute('aria-checked',b.classList.toggle('done'));break
   case 'owners':{
    const input=b.previousElementSibling
-   openMenu(b,{label:'Owner',items:[...model.owners.map(n=>[n,n]),['','No owner']],value:input.value.trim(),pick:v=>{input.value=v}})
+   openMenu(b,{label:'Owner',items:sharedList(val('list'))?teammates(val('list')):[...model.owners.map(n=>[n,n]),['','No owner']],value:input.value.trim(),pick:v=>{input.value=v}})
    break
   }
   case 'jump':openCalendar(b,{label:'Go to a day',value:q.day,empty:null,pick:d=>go('today',d)});break
@@ -648,6 +758,32 @@ document.addEventListener('click',e=>{
   case 'manytrash':change({a:'many',act:'remove',ids:[...picked]});break
   case 'manydate':openCalendar(b,{label:'Move selected tasks',pick:day=>moveTo([...picked],day)});break
   case 'manylist':openMenu(b,{label:'Move to list',items:[...listItems(),['','No list']],pick:list=>change({a:'many',act:'list',ids:[...picked],list})});break
+  case 'manyweight':weightMenu(b,undefined,w=>setWeight([...picked],w));break
+  case 'manyassign':assign([...picked],q.view,undefined,b);break
+  case 'weigh':weighTask(t,b);break
+  case 'weighstep':{
+   const i=+b.dataset.i
+   weightMenu(b,levelOf(t.sub[i]),weight=>change({a:'stepweight',id,i,weight}))
+   break
+  }
+  case 'stepweight':pickStepWeight(b);break
+  case 'autoweight':setControl('weight','');break
+  case 'assign':assign([id],t.list,t.owner||'',b);break
+  case 'mate':q.owner=q.owner===b.dataset.owner?'':b.dataset.owner;q.limit=80;refresh();break
+  case 'share':openShare(model.lists.find(l=>l.id===q.view));break
+  case 'copylink':
+   navigator.clipboard.writeText($('#link').value).then(()=>{$('#linkstate').textContent='Link copied. Send it to your team.'},()=>{
+    $('#link').select()
+    $('#linkstate').textContent='Copy the selected link.'
+   })
+   break
+  case 'kick':{
+   const name=sharedList(sharing).people[+b.dataset.i]
+   change({a,id:sharing,name,label:`${name} removed. They can still open the old link.`})
+   break
+  }
+  case 'leave':confirmLeave(sharedList(q.view));break
+  case 'leavenow':b.disabled=true;send('leave',{id:q.view});break
   case 'manyexport':openExport([...picked]);break
   case 'export':openExport();break
   case 'tickout':
@@ -685,7 +821,7 @@ document.addEventListener('click',e=>{
   case 'delete':change({a,id:draft.id});break
   case 'deleteList':change({a,id:q.view});break
   case 'addsub':addStep();break
-  case 'remove':b.parentNode.remove();break
+  case 'remove':b.parentNode.remove();paintWeight();break
   case 'setdue':setControl('due',b.dataset.val);break
   case 'undo':change({a});break
   case 'update':update?.postMessage('activate');break
@@ -736,10 +872,10 @@ document.addEventListener('click',e=>{
 
 document.addEventListener('submit',e=>{
  e.preventDefault()
- const f=e.target
- if(f.id==='capture'){capture();return}
- if(f.id==='task'){saveTask(f);return}
- if(f.id==='export'){runExport();return}
+ const f=e.target,kind=f.getAttribute('id')
+ if(kind==='capture'){capture();return}
+ if(kind==='task'){saveTask(f);return}
+ if(kind==='export'){runExport();return}
  const d=Object.fromEntries(new FormData(f))
  for(const k in d)d[k]=d[k].trim()
  if(!d.name){
@@ -747,12 +883,21 @@ document.addEventListener('submit',e=>{
   f.querySelector('[name=name]').focus()
   return
  }
- if(f.id==='settings'){
+ if(kind==='settings'){
   preference=d.theme
   applyTheme()
   try{localStorage.setItem('daylist.theme',preference)}catch{notify('Theme applied for this session only.')}
  }
- change({a:f.id,d})
+ if(kind==='join'){
+  if(confirmed!==d.name&&invite.people.some(p=>p.toLowerCase()===d.name.toLowerCase())){
+   confirmed=d.name
+   $('#err').textContent=`${d.name} is already in this list. If that is you on another device, press Join again. If not, pick another name.`
+   return
+  }
+  Object.assign(d,{key:invite.key,title:invite.name,color:invite.color,people:invite.people})
+ }
+ f.querySelectorAll('.primary').forEach(b=>b.disabled=true)
+ change({a:kind,d})
 })
 
 document.addEventListener('input',e=>{
@@ -767,6 +912,7 @@ document.addEventListener('input',e=>{
    if(key==='scope'&&!out.named)$('#export [name=name]').value=exportName()
   }
  }
+ if(e.target.name==='weight'||e.target.closest('#subs'))paintWeight()
  if(e.target.name==='due')markDates()
  if(e.target.id==='search'){
   q.term=e.target.value
@@ -871,6 +1017,8 @@ document.addEventListener('keydown',e=>{
  if(key==='v'){e.preventDefault();picking?stopPicking():startPicking(item?.id);return}
  if(key==='e'){e.preventDefault();openExport(picking&&picked.size?[...picked]:item?[item.id]:undefined);return}
  if(key==='f'&&item&&!item.done&&!picking){e.preventDefault();startFocus(item);return}
+ if(item&&!picking&&!e.repeat&&/^[1-4]$/.test(key)){e.preventDefault();setWeight([item.id],key-1);return}
+ if(key==='a'&&item&&!picking&&sharedList(item.list)){e.preventDefault();assign([item.id],item.list,item.owner||'',task.querySelector('.who')||task.querySelector('.title'));return}
  const step={j:1,k:-1,...(task&&{arrowdown:1,arrowup:-1})}[key]
  if(step){
   const tasks=[...document.querySelectorAll('.task')],next=tasks[task?tasks.indexOf(task)+step:0]
@@ -886,6 +1034,7 @@ modal.addEventListener('close',()=>{
  if(staged||val('sheet')!==undefined||$('#file'))send('cancel')
  staged=false
  out=null
+ sharing=''
  closePop(false)
 })
 modal.addEventListener('cancel',e=>{
@@ -954,7 +1103,10 @@ function rollover(){
  refresh()
 }
 setInterval(rollover,30000)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)rollover()})
+document.addEventListener('visibilitychange',()=>{
+ send('awake',{on:!document.hidden})
+ if(!document.hidden)rollover()
+})
 
 const cached=recall('daylist.last')
 if(cached?.day===now()&&cached.model?.rows){
@@ -962,6 +1114,9 @@ if(cached?.day===now()&&cached.model?.rows){
  try{render()}catch{model=undefined}
 }
 refresh()
+send('awake',{on:!document.hidden})
+readInvite()
+addEventListener('hashchange',readInvite)
 if(workerFailed)storageFailed()
 if(session)saveFocus()
 

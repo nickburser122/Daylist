@@ -19,8 +19,12 @@ function repeatCode(value){
  return m?(m[1]==='other'?2:m[1]||1)+m[2][0]:''
 }
 
-function readTask(raw,{today,due,list,star,lists},ignored=new Set()){
- const task={title:raw,due,time:'',repeat:'',list,star},found=[]
+function readStep(raw){
+ const m=raw.trim().match(/^(.*\S)\s+(!!!|!!|~)$/)
+ return m?{title:m[1],weight:{'~':0,'!!':2,'!!!':3}[m[2]]}:{title:raw.trim()}
+}
+function readTask(raw,{today,due,list,star,lists,people=[],me=''},ignored=new Set()){
+ const task={title:raw,due,time:'',repeat:'',weight:'',list,star},found=[]
  let rest=raw,first
  const pad=n=>String(n).padStart(2,'0')
  const plus=n=>{const d=new Date(today+'T12:00');d.setDate(d.getDate()+n);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
@@ -45,6 +49,13 @@ function readTask(raw,{today,due,list,star,lists},ignored=new Set()){
   if(!key)return
   return (lists.find(l=>plain(l.name)===key)||lists.find(l=>plain(l.name).startsWith(key)))?.id
  })
+ take('owner','@([\\p{L}\\p{N}_-]+)',m=>{
+  const plain=s=>s.toLowerCase().replace(/[\s_-]/g,''),key=plain(m[1])
+  if(!key)return
+  if(key==='me')return me||undefined
+  return people.find(n=>plain(n)===key)||people.find(n=>plain(n).startsWith(key))
+ })
+ take('weight','(!!!|!!|~)',m=>({'~':0,'!!':2,'!!!':3})[m[1]])
  take('star','[!*]',()=>true)
  take('repeat','every (monday|mon|tuesday|tues?|wednesday|wed|thursday|thu(?:rs?)?|friday|fri|saturday|sat|sunday|sun)',m=>{
   first=plus((weekdays.findIndex(d=>d.startsWith(m[1].toLowerCase().slice(0,3)))-weekday+7)%7)
@@ -72,6 +83,6 @@ function readTask(raw,{today,due,list,star,lists},ignored=new Set()){
  take('time','(?:at )?([01]?\\d|2[0-3]):([0-5]\\d)',m=>`${pad(+m[1])}:${m[2]}`)
  if(task.repeat&&(!found.includes('due')||!task.due))task.due=first||due||today
  task.title=rest.replace(/\s+/g,' ').replace(/\s+([,.;])/g,'$1').trim()
- if(!/[\p{L}\p{N}\p{S}]/u.test(task.title))return {task:{title:raw.trim(),due,time:'',repeat:'',list,star},found:[]}
+ if(!/[\p{L}\p{N}\p{S}]/u.test(task.title))return {task:{title:raw.trim(),due,time:'',repeat:'',weight:'',list,star},found:[]}
  return {task,found}
 }

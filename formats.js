@@ -14,11 +14,11 @@ function exportFile({ext,ids,fields,name,full,copy}){
  const lists=config.lists.filter(l=>full||used.has(l.id)),names=new Map(lists.map(l=>[l.id,l.name]))
  if(!items.length&&!full)throw Error('Tick at least one task.')
  const deliver=(data,type)=>copy?postMessage({type:'copy',text:data,count:items.length}):download(ext,data,type,name)
- if(ext==='json')return deliver(JSON.stringify({format:'daylist-1',lists,tasks:items},null,2),'application/json')
+ if(ext==='json')return deliver(JSON.stringify({format:'daylist-1',lists:lists.map(({id,name,color})=>({id,name,color})),tasks:items},null,2),'application/json')
  if(ext==='md'){
   const groups=new Map(),line=t=>`- [${t.done?'x':' '}] ${t.title.replace(/[\r\n]+/g,' ')}`
   const extra=t=>{
-   const bits=[chosen.has('star')&&t.star&&'starred',chosen.has('start')&&t.start&&`starts ${t.start}`,chosen.has('due')&&t.due&&`due ${t.due}`,chosen.has('time')&&t.time,chosen.has('repeat')&&t.repeat&&repeatName(t.repeat).toLowerCase(),chosen.has('owner')&&t.owner].filter(Boolean)
+   const bits=[chosen.has('weight')&&weigh(t).level!==1&&weightNames[weigh(t).level].toLowerCase(),chosen.has('star')&&t.star&&'starred',chosen.has('start')&&t.start&&`starts ${t.start}`,chosen.has('due')&&t.due&&`due ${t.due}`,chosen.has('time')&&t.time,chosen.has('repeat')&&t.repeat&&repeatName(t.repeat).toLowerCase(),chosen.has('owner')&&t.owner].filter(Boolean)
    return bits.length?` (${bits.join(', ')})`:''
   }
   for(const t of items){
@@ -31,7 +31,7 @@ function exportFile({ext,ids,fields,name,full,copy}){
  const columns=[
   ['title','Title',t=>t.title],['status','Status',t=>t.done?'Completed':'Open'],['owner','Owner',t=>t.owner],['list','List',t=>names.get(t.list)||''],
   ['start','Start date',t=>t.start],['due','Due date',t=>t.due],['time','Time',t=>t.time],['repeat','Repeat',t=>t.repeat?repeatName(t.repeat):''],
-  ['notes','Notes',t=>t.notes],['star','Starred',t=>t.star?'Yes':'No'],['sub','Subtasks',t=>JSON.stringify(t.sub)]
+  ['weight','Weight',t=>weightNames[weigh(t).level]],['notes','Notes',t=>t.notes],['star','Starred',t=>t.star?'Yes':'No'],['sub','Subtasks',t=>JSON.stringify(t.sub)]
  ].filter(([key])=>key==='title'||chosen.has(key))
  const heads=columns.map(c=>c[1]),data=items.map(t=>columns.map(c=>c[2](t)??''))
  if(ext==='xlsx')return spreadsheet([heads,...data],name)

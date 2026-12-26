@@ -41,7 +41,7 @@ function placePop(){
 function openMenu(anchor,{label,items,value,pick,at,command=false}){
  const box=openPop(anchor,'menu',command?'menu':'listbox',label,at)
  if(!box)return
- box.innerHTML=items.map(([v,text,o={}],i)=>`<button type="button" role="${command?'menuitem':'option'}" ${command?'':`aria-selected="${v===value}"`} data-v="${i}" class="${o.danger?'danger':''}">${o.icon?icon(o.icon):o.color?`<i class="dot" style="--c:${esc(o.color)}"></i>`:''}<span class="truncate">${esc(text)}</span>${!command&&v===value?icon('check'):''}</button>`).join('')
+ box.innerHTML=items.map(([v,text,o={}],i)=>`<button type="button" role="${command?'menuitem':'option'}" ${command?'':`aria-selected="${v===value}"`} data-v="${i}" class="${o.danger?'danger':''}">${o.html?o.html:o.icon?icon(o.icon):o.color?`<i class="dot" style="--c:${esc(o.color)}"></i>`:''}<span class="truncate">${esc(text)}</span>${o.note?`<small>${esc(o.note)}</small>`:''}${!command&&v===value?icon('check'):''}</button>`).join('')
  box.onclick=e=>{
   const b=e.target.closest('[data-v]')
   if(!b)return
